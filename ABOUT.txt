@@ -1,0 +1,147 @@
+1) WHAT IS THE PROJECT ABOUT
+PatternScopeAI recognizes handwritten digits, shapes, and symbols using four machine learning models
+that vote together. Users upload images, and the system predicts what pattern it sees with a
+confidence score. If all models are uncertain, a backup rule system checks structural features like
+edge count to make a decision.
+
+2) DATASETS
+1. MNIST digits: 60,000 training images and 10,000 test images in mnist folder
+2. Shapes: 1,000 training and 200 test images per shape (circle, square, triangle)
+3. Symbols: 1,000 training and 200 test images per symbol (checkmark, cross, heart)
+4. Shapes and symbols come from Quick Draw dataset in numpy format
+5. All datasets downloaded from Google Drive into mnist and datasets folders
+
+3) MODEL TRAINING (src/trainer.cpp)
+1. Run trainer executable before using the application
+2. Trainer loads datasets from mnist and datasets folders
+3. KNN stores all training examples as feature vectors (src/ai/models/KNN.cpp)
+4. Naive Bayes calculates mean and variance for each pixel per class (src/ai/models/NaiveBayes.cpp)
+5. MLP initializes random weights and trains for 5 epochs (src/ai/models/MiniMLP.cpp)
+6. A* selects first 200 examples from training data as templates (src/ai/search/AStarMatcher.cpp)
+7. All models save their parameters to text files in models folder
+8. Saved files: knn.txt, nb.txt, mlp.txt, astar.txt with stats files
+
+4) HOW THE SYSTEM WORKS STEP BY STEP (src/ai/Engine.cpp)
+1. User uploads image through GUI
+2. Image loads and resizes to 28x28 pixels (src/data/DataManager.cpp)
+3. System extracts features from pixels (src/ai/features/PixelGridExtractor.cpp)
+4. Four models predict: KNN, Naive Bayes, MLP, A*
+5. Models vote by adding their confidence scores
+6. System picks label with highest total score
+7. If confidence below 40%, rule engine checks structural features (src/ai/rules/RuleEngine.cpp)
+8. System returns final prediction with confidence score
+
+5) HOW THE GUI WORKS (src/gui/MainView.cpp)
+1. Application starts and shows MainView window (src/gui/main.cpp)
+2. User clicks Load Image button
+3. File dialog opens to select image file (src/gui/FileDialog.h)
+4. Image loads and normalizes to 0-1 range
+5. User clicks mode button: Digits, Shapes, or Symbols
+6. Engine predicts and displays results in labels
+7. User sees top prediction and individual model results
+8. User gives feedback with Yes or No buttons
+9. If Yes, system updates models with current image
+
+6) COMPLETE APPLICATION FLOW FROM BUTTON TO RESULTS
+1. User clicks Load Image button in MainView window (src/gui/MainView.cpp line 106)
+2. File dialog opens using platform-specific code (src/gui/FileDialog.h)
+3. User selects image file and dialog returns file path
+4. DataManager loads image using stb_image library (src/data/DataManager.cpp line 40)
+5. stb_image reads file and converts to grayscale (1 channel)
+6. DataManager resizes image to 28x28 by sampling pixels (lines 52-58)
+7. DataManager checks average brightness and inverts if too bright (lines 64-74)
+8. Image object stores 28x28 pixels in 2D array (src/data/Image.cpp line 8)
+9. MainView normalizes image by scaling brightest pixel to 255 (src/data/Image.cpp line 39)
+10. User clicks mode button: Digits, Shapes, or Symbols (src/gui/MainView.cpp line 121)
+11. MainView calls Engine predict with mode and image (line 127)
+12. Engine loads model files from disk if not already loaded (src/ai/Engine.cpp line 10)
+13. PixelGridExtractor converts 28x28 pixels to 784 feature values 0-1 (src/ai/features/PixelGridExtractor.cpp)
+14. KNN calculates distance to all stored examples and finds 3 closest (src/ai/models/KNN.cpp line 26)
+15. Naive Bayes computes probability using stored means and variances (src/ai/models/NaiveBayes.cpp)
+16. MLP runs forward pass through weights and biases (src/ai/models/MiniMLP.cpp line 125)
+17. A* finds closest template from 200 stored templates (src/ai/search/AStarMatcher.cpp line 20)
+18. Engine accumulates confidence scores for each predicted label (src/ai/Engine.cpp lines 70-74)
+19. Engine picks label with highest total score (lines 76-83)
+20. Engine divides score by 4 to get average confidence (line 87)
+21. If confidence below 0.4, Rule Engine analyzes edges and corners (src/ai/rules/RuleEngine.cpp line 93)
+22. Engine returns PredictionResult with label and confidence (src/ai/Engine.cpp line 98)
+23. MainView displays top prediction in label (src/gui/MainView.cpp line 134)
+24. MainView shows individual model predictions in comparison panel (lines 136-144)
+25. User sees results on screen
+
+7) HOW EACH MODEL WORKS
+
+Feature extraction (src/ai/features/PixelGridExtractor.cpp)
+MainView passes the file path to DataManager::loadImage (src/data/DataManager.cpp). DataManager uses stb_image to read
+the file and get raw pixels at original size. If the image is invalid or larger than 4096 by 4096 pixels load fails and
+no resizing happens. Otherwise DataManager always resizes to a 28 by 28 output. The original image is split into a grid
+of 28 columns and 28 rows. That gives 784 cells. Each cell has width (image width divided by 28) and height (image
+height divided by 28) pixels. For example a 2048 by 2048 image gives cells of about 73 by 73 pixels. From each cell we
+take exactly one pixel. That pixel is the one at the top-left corner of the cell. Resizing is in
+DataManager.cpp lines 52 to 58. The Image object is filled with those 784 pixel values (line 62). DataManager then
+checks the average brightness of those 784 pixels. It sums all pixel values and divides by 784. Pixel values are from 0
+(black) to 255 (white). The number 128 is the midpoint. If the average is above 128 the image is mostly bright (light
+background). In that case DataManager inverts the image (lines 68 to 73). Black becomes white and white becomes black.
+The result is that an image with dark content on a light background becomes light content on a dark background.
+This normalizes images so they match the brightness the models were trained on. PixelGridExtractor receives the Image
+and builds a list of 784 numbers (one per pixel, value divided by 255 so range 0 to 1). No library in PixelGridExtractor.
+No learning (line 3).
+
+KNN (src/ai/models/KNN.cpp)
+The system keeps all training examples in memory (uploaded from files src/models). Each example is a vector of 784
+numbers. For a new image the image is converted to a vector of 784 numbers. Similarity is measured by Euclidean
+distance between two vectors. That is the sum of squared differences between each of the 784 numbers. Distance is
+implemented in src/data/FeatureVector.cpp line 28. KNN finds the 3 stored vectors with smallest distance to the new
+one and picks the label that appears most often among those 3. Confidence is how much those 3 agree. Training saves
+each training example as a vector (line 8). Prediction and confidence sort by distance (lines 26 and 57).
+
+Naive Bayes (src/ai/models/NaiveBayes.cpp)
+For each class (e.g. digit 0, 1, 2) and each of the 784 pixel positions the system stores two numbers from training.
+The first is the average value at that position (mean). The second is how much values at that position vary (variance).
+The mean is the sum of values at that pixel across all training images of that class divided by count. The variance is
+a measure of spread around that mean. At prediction for the new image 784 numbers the code asks for each class using
+its stored means and variances how likely it is to see this set of 784 values. It picks the class with highest
+likelihood. Training computes these means and variances so prediction can use them for probability (line 9). Prediction
+uses those numbers to compute probability.
+
+MLP (src/ai/models/MiniMLP.cpp)
+MLP is a model (a classifier). The entire MLP is written from scratch in MiniMLP.cpp. No MLP or neural network library
+is used. The MLP is implemented as a network. A network is a structure of layers of nodes connected by weights. This
+network has three layers. The first layer has 784 nodes. Every image in this project is resized to 28 by 28 before use,
+so the user can upload any image and the system will resize it to 28x28. Twenty-eight times 28 is 784, so there is one
+input node per pixel. The second layer has 64 nodes. That number is a fixed design choice. The third layer has 10 nodes
+for digits (one per digit 0 to 9) or 3 nodes for shapes and symbols (one per class). A connection is a link from one
+node to another. Each input value is multiplied by a number called a weight before being added into a hidden node.
+Those weights are learned in training. The image 784 numbers flow layer by layer. Each node sums its incoming values
+(each value times its weight) then applies a squashing function. A squashing function maps any number into the 0 to 1
+range so values stay bounded. The output node with the highest value is the prediction. Training adjusts weights by
+backpropagation (line 9). Prediction is a forward pass through the weights (line 125).
+
+A* template matcher (src/ai/search/AStarMatcher.cpp)
+During training the trainer (src/trainer.cpp) takes the first 200 training examples and passes them to AStarMatcher.
+AStarMatcher does not save file paths. It saves the template data. Each template is a vector of 784 numbers and a
+label. The save method (AStarMatcher.cpp line 42) writes the number of templates then for each template writes the
+784 numbers and the label as text into the file. So it converts the in-memory vectors to text format and writes them
+to a text file in the project models folder (e.g. models/digits/astar.txt on the same machine where the app runs).
+When the application runs the Engine loads those 200 vectors from astar.txt into memory (src/ai/Engine.cpp loadModels). For a new image the system converts it to a vector of 784 numbers. Difference is measured by the same Euclidean distance as KNN. That is the sum of squared differences between the 784 numbers (src/data/FeatureVector.cpp line 28). It picks the label of the stored vector with smallest distance. Building templates means the trainer gives the first 200 examples to AStarMatcher and they are saved to astar.txt (AStarMatcher.cpp line 8). Matching finds smallest distance (line 20).
+
+All four models (KNN, Naive Bayes, MLP, A* matcher) are custom code. The codebase does not use any external library
+for KNN, Naive Bayes, MLP, or A* matching. All model and algorithm logic is hand-written in the project. The project
+does use stb_image for loading image files from disk and standard C++ headers. It does not use any machine learning
+or neural network library.
+
+Rule-based engine (src/ai/rules/RuleEngine.cpp)
+No learning. The RuleEngine code in extractFeatures (line 21) uses for-loops over each row and column index and reads
+each pixel with getPixel. No external library is used. For edges the code compares each pixel to the pixel to the right
+and the pixel below. The number 30 is a fixed threshold in the code. If the brightness difference is greater than 30 it
+counts an edge. For corners the code also checks the diagonal neighbor. The diagonal neighbor is the pixel one step
+right and one step down from the current pixel. A corner is counted when there is an edge and that diagonal pixel also
+differs a lot in brightness, meaning a sharp change in two directions. For aspect ratio the code finds the smallest
+rectangle that contains all pixels that are not dark. That rectangle is the bounding box of the drawn content. The code
+computes height of that rectangle divided by its width. A tall shape like digit 1 has a high value, a wide shape has a
+low value. This helps the rules. For symmetry the code compares each pixel in the left half of the image to the mirror
+pixel in the right half. The number 20 is a fixed threshold. If the brightness of the two mirror pixels differs by less
+than 20 it counts a match. The symmetry score is the number of mirror pairs that matched divided by the total number of
+pairs compared. So it is a value between 0 and 1. The code then applies fixed rules. For example edge count under 30
+suggests digit 1. Rule checking is in predict (line 93).
+

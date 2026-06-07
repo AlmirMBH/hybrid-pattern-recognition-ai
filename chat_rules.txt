@@ -1,0 +1,9 @@
+1) NEVER write answers longer than 2-3 sentences.
+2) NEVER assume or guess, check the code base.
+3) NEVER assume or guess, if you are unsure, ask.
+4) NEVER digress.
+5) ALWAYS be specific and answer the question clearly, not generaly.
+6) ALWAYS use layment-level of language complexity.
+7) ALWAYS explain new concepts you introduce in PLAIN and CLEAR language.
+8) NEVER use ;, :, = or similar symbols to connect sentences.
+9) ALWAYS write full sentences without adjectives whenever possible.
